@@ -1,4 +1,4 @@
-name: Deploy iAPro License Worker
+name: Deploy LUTHFI REGISTRASI Worker
 
 on:
   workflow_dispatch:
@@ -25,7 +25,18 @@ jobs:
       - name: Install wrangler
         run: npm install
 
+      - name: Refresh Cloudflare token
+        env:
+          CF_REFRESH_TOKEN: ${{ secrets.CLOUDFLARE_REFRESH_TOKEN }}
+        run: |
+          RESPONSE=$(curl -sS -X POST https://dash.cloudflare.com/oauth2/token \
+            -H "Content-Type: application/x-www-form-urlencoded" \
+            --data-urlencode "grant_type=refresh_token" \
+            --data-urlencode "refresh_token=$CF_REFRESH_TOKEN" \
+            --data-urlencode "client_id=54d11594-84e4-41aa-b438-e81b8fa78ee7")
+          TOKEN=$(printf '%s' "$RESPONSE" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(!j.access_token){console.error("Cloudflare refresh failed: "+JSON.stringify(j));process.exit(1)}process.stdout.write(j.access_token)})')
+          echo "::add-mask::$TOKEN"
+          echo "CLOUDFLARE_API_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+
       - name: Deploy to Cloudflare Workers
         run: npx wrangler deploy
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
