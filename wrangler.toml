@@ -1,0 +1,11 @@
+name = "luthfi-license"
+main = "src/index.ts"
+compatibility_date = "2026-11-29"
+workers_dev = true
+
+[vars]
+APP_VERSION = "1.1"
+
+[[kv_namespaces]]
+binding = "UDID_REGISTRY"
+id = "6df4fcbca4d64949af90ffdefb3c2188"

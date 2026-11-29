@@ -1,0 +1,31 @@
+name: Deploy iAPro License Worker
+
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Validate KV namespace ID
+        run: |
+          if grep -q "GANTI_DENGAN_ID_KV" wrangler.toml; then
+            echo "::error::Isi ID KV UDID_REGISTRY di wrangler.toml sebelum deploy."
+            exit 1
+          fi
+
+      - name: Install wrangler
+        run: npm install
+
+      - name: Deploy to Cloudflare Workers
+        run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

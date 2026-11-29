@@ -1,0 +1,13 @@
+{
+  "name": "luthfi-license-worker",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Cloudflare Worker for LUTHFI WIRELES ERASE PASCODE V1.1 licensing and reseller API",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}
