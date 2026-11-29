@@ -11,6 +11,7 @@ interface Env {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const UUID_ANY_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+const SERIAL_RE = /^[A-Z0-9][A-Z0-9-]{3,39}$/;
 const DAY = 24 * 60 * 60;
 
 function json(data: unknown, status = 200): Response {
@@ -38,6 +39,17 @@ function normalizeUuid(value: unknown): string {
 
 function validUuid(value: string): boolean {
   return UUID_RE.test(value);
+}
+
+function normalizeRegKey(value: unknown): string {
+  const uuid = normalizeUuid(value);
+  if (uuid) return uuid;
+  const serial = String(value ?? "").trim().toUpperCase();
+  return SERIAL_RE.test(serial) ? serial : "";
+}
+
+function validRegKey(value: string): boolean {
+  return UUID_RE.test(value) || SERIAL_RE.test(value.toUpperCase());
 }
 
 function serviceIdFrom(...values: unknown[]): number {
@@ -202,6 +214,7 @@ function authorized(env: Env, uuid: string, expires: string, token: string) {
   return json({
     status: "AUTHORIZED",
     udid: uuid,
+    serial: uuid,
     expires,
     token,
     apiversion: "1.0",
@@ -292,27 +305,29 @@ function adminDenied(): Response {
 
 async function handleCheck(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url);
-  const uuid = normalizeUuid(url.searchParams.get("uuid"));
-  if (!validUuid(uuid)) return json({ status: "INVALID_UUID" });
+  const key = normalizeRegKey(url.searchParams.get("serial") ?? url.searchParams.get("uuid"));
+  if (!validRegKey(key)) return json({ status: "INVALID_SERIAL" });
 
-  const record = (await env.UDID_REGISTRY.get(uuid, "json")) as any | null;
+  const record = (await env.UDID_REGISTRY.get(key, "json")) as any | null;
   if (!record || record.status !== "approved") {
-    return json({ status: "NOT_REGISTERED", udid: uuid });
+    return json({ status: "NOT_REGISTERED", udid: key, serial: key });
   }
 
   const expMs = Date.parse(record.expires);
   if (!Number.isFinite(expMs) || expMs <= Date.now()) {
-    return json({ status: "EXPIRED", udid: uuid, expires: record.expires });
+    return json({ status: "EXPIRED", udid: key, serial: key, expires: record.expires });
   }
 
   const serviceId = Number(url.searchParams.get("Service") || env.GSM_SERVICE_ID || 0);
   const token = await signLicense(env, {
-    udid: uuid,
+    udid: key,
+    serial: key,
+    lifetime: expMs > Date.now() + 20 * 365 * DAY * 1000,
     exp: Math.floor(expMs / 1000),
     iat: Math.floor(Date.now() / 1000),
     svc: serviceId,
   });
-  return authorized(env, uuid, record.expires, token);
+  return authorized(env, key, record.expires, token);
 }
 
 async function activateUuid(
@@ -370,6 +385,8 @@ async function activateUuid(
 
   const token = await signLicense(env, {
     udid: uuid,
+    serial: uuid,
+    lifetime: expMs > Date.now() + 20 * 365 * DAY * 1000,
     exp: Math.floor(expMs / 1000),
     iat: Math.floor(Date.now() / 1000),
     svc: serviceId,
@@ -379,8 +396,8 @@ async function activateUuid(
 
 async function handleApprove(request: Request, env: Env): Promise<Response> {
   const body = (await request.json()) as any;
-  const uuid = normalizeUuid(body.uuid);
-  if (!validUuid(uuid)) return json({ ok: false, error: "Invalid UUID" }, 400);
+  const uuid = normalizeRegKey(body.serial ?? body.key ?? body.uuid);
+  if (!validRegKey(uuid)) return json({ ok: false, error: "Invalid Mac serial or UUID" }, 400);
   const serviceId = Number(body.serviceId || env.GSM_SERVICE_ID || 0);
   const result = await activateUuid(
     env,
@@ -836,7 +853,7 @@ export default {
     }
 
     if (path === "/InfoTool.php") {
-      return text("LUTHFI License Server 1.1");
+      return text("LUTHFI REGISTRASI Server 1.1");
     }
 
     if (path === "/check.php") return handleCheck(request, env);
